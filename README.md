@@ -89,8 +89,8 @@ You already have Raspberry Pis. Everything else is required or optional as marke
 ```
 shared/          # survey JSON schema, TypeScript types, example run
 survey-ui/       # offline floor-plan + heatmap viewer (Vite)
+stress-client/   # adjustable load + speed sample (browser + Python CLI)
 robot/           # (planned) drive + sensors + survey loop
-stress-client/   # (planned) load generator for stationary stress Pis
 ```
 
 ### Run the offline survey UI
@@ -102,6 +102,16 @@ npm run dev
 ```
 
 Open the printed URL (default `http://localhost:5173`). Use **Demo plan** to try calibration + heatmap with synthetic samples, or load your own classroom image and survey JSON. Export writes a version-1 run file matching [`shared/survey-result.schema.json`](shared/survey-result.schema.json).
+
+### Run the stress / speed client (no robot required)
+
+```bash
+cd stress-client
+npm install
+npm run dev
+```
+
+Opens on **port 5174** and binds to the LAN (`--host`) so a phone can join the same SSID and open `http://<laptop-ip>:5174`. Use **Light / Medium / Heavy / Custom** workers plus an optional pause to alter stress strength, then **Run speed test** and copy the sample JSON into the map UI. Details: [`stress-client/README.md`](stress-client/README.md).
 
 ### Measurement defaults
 
@@ -156,4 +166,4 @@ Survey runs are JSON documents (`version: 1`) with room-local meters (`x`, `y`),
 
 ## Status
 
-Charter is in place. **Phase 2 starter is implemented:** shared survey schema + offline `survey-ui` (floor plan, calibrate, manual samples, heatmap, import/export). Phase 1 stress/speed scripts and robot mobility still to come.
+Charter is in place. **Phase 1 + 2 starters are implemented:** shared survey schema, offline `survey-ui`, and `stress-client` (browser + Python) with adjustable stress strength and speed samples. Robot mobility still to come.
