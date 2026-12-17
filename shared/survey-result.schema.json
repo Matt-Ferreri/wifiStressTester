@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Matt-Ferreri/wifiStressTester/shared/survey-result.schema.json",
+  "title": "WiFiClassroomSurveyRun",
+  "description": "Offline survey run: room-local meters from a tapped floor-plan origin, plus optional calibration for redisplay.",
+  "type": "object",
+  "required": ["version", "runId", "createdAt", "samples"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable id for this survey run."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Run creation time (UTC, ISO-8601)."
+    },
+    "ssid": {
+      "type": ["string", "null"],
+      "description": "Target SSID under test, if known."
+    },
+    "bssid": {
+      "type": ["string", "null"],
+      "description": "Associated BSSID, if known."
+    },
+    "notes": {
+      "type": ["string", "null"]
+    },
+    "floorPlanName": {
+      "type": ["string", "null"],
+      "description": "Original floor-plan filename for operator reference."
+    },
+    "calibration": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": [
+        "originPixelX",
+        "originPixelY",
+        "axisPixelX",
+        "axisPixelY",
+        "axisLengthMeters"
+      ],
+      "properties": {
+        "originPixelX": {
+          "type": "number",
+          "description": "Floor-plan image X of room origin (pixels)."
+        },
+        "originPixelY": {
+          "type": "number",
+          "description": "Floor-plan image Y of room origin (pixels)."
+        },
+        "axisPixelX": {
+          "type": "number",
+          "description": "Second tap along the +X room axis (pixels)."
+        },
+        "axisPixelY": {
+          "type": "number",
+          "description": "Second tap along the +X room axis (pixels)."
+        },
+        "axisLengthMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Real-world distance between origin and axis taps (meters)."
+        }
+      }
+    },
+    "samples": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/sample" }
+    }
+  },
+  "$defs": {
+    "sample": {
+      "type": "object",
+      "required": ["timestamp", "x", "y"],
+      "additionalProperties": false,
+      "properties": {
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "x": {
+          "type": "number",
+          "description": "Position east of origin in room meters."
+        },
+        "y": {
+          "type": "number",
+          "description": "Position north of origin in room meters (image -Y maps to +Y after calibration)."
+        },
+        "downlinkMbps": { "type": ["number", "null"] },
+        "uplinkMbps": { "type": ["number", "null"] },
+        "latencyMs": { "type": ["number", "null"] },
+        "rssi": { "type": ["number", "null"] },
+        "noise": { "type": ["number", "null"] },
+        "ssid": { "type": ["string", "null"] },
+        "bssid": { "type": ["string", "null"] },
+        "notes": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

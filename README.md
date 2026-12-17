@@ -84,16 +84,24 @@ You already have Raspberry Pis. Everything else is required or optional as marke
 
 **Rough starter budget (excluding Pis you already own):** about **$150–400**, depending on chassis quality and whether you add lidar.
 
-## Planned software layout
-
-Nothing here is implemented yet; this is the target shape.
+## Software layout
 
 ```
-robot/           # drive + sensors + survey loop
-stress-client/   # load generator for stationary stress Pis
-survey-ui/       # offline floor-plan + heatmap viewer
-shared/          # result schema and common types
+shared/          # survey JSON schema, TypeScript types, example run
+survey-ui/       # offline floor-plan + heatmap viewer (Vite)
+robot/           # (planned) drive + sensors + survey loop
+stress-client/   # (planned) load generator for stationary stress Pis
 ```
+
+### Run the offline survey UI
+
+```bash
+cd survey-ui
+npm install
+npm run dev
+```
+
+Open the printed URL (default `http://localhost:5173`). Use **Demo plan** to try calibration + heatmap with synthetic samples, or load your own classroom image and survey JSON. Export writes a version-1 run file matching [`shared/survey-result.schema.json`](shared/survey-result.schema.json).
 
 ### Measurement defaults
 
@@ -101,9 +109,9 @@ shared/          # result schema and common types
 - **Stress:** concurrent downloads and/or iperf from N stress Pis for realistic multi-client load
 - **Localization v1:** operator sets origin + scale on the floor-plan image; robot dead-reckons along a strip path; bumps trigger stop/turn (lawnmower-style)
 
-### Result record (planned schema)
+### Result record (schema)
 
-Each sample should be storable as JSON / GeoJSON properties, roughly:
+Survey runs are JSON documents (`version: 1`) with room-local meters (`x`, `y`), optional floor-plan calibration, and a `samples[]` array. See [`shared/types.ts`](shared/types.ts) and [`shared/example-survey.json`](shared/example-survey.json).
 
 | Field | Meaning |
 |-------|---------|
@@ -122,8 +130,8 @@ Each sample should be storable as JSON / GeoJSON properties, roughly:
 2. Tap two known points (or origin + known distance) to set scale and orientation
 3. Place stress Pis in the room; join the target SSID; start the stress-client
 4. Start the robot survey: lawnmower path from the tapped start / zone
-5. Robot writes waypoint samples to a local GeoJSON (or JSON + separate geometry) store
-6. Operator opens the same local UI to overlay a heatmap / colored points on the floor plan
+5. Robot (or manual UI) writes waypoint samples to a local survey JSON file
+6. Operator opens `survey-ui` to overlay a heatmap / colored points on the floor plan
 
 **Later (phase 5):** sync that store to a campus or home server. No cloud vendor is locked in yet.
 
@@ -148,4 +156,4 @@ Each sample should be storable as JSON / GeoJSON properties, roughly:
 
 ## Status
 
-Early planning. Hardware kit and software modules above are the charter; implementation starts with phase 1 scripts and an offline README-driven workflow.
+Charter is in place. **Phase 2 starter is implemented:** shared survey schema + offline `survey-ui` (floor plan, calibrate, manual samples, heatmap, import/export). Phase 1 stress/speed scripts and robot mobility still to come.

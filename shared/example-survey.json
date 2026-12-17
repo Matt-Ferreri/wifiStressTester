@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "runId": "demo-room-101-2026-03-17",
+  "createdAt": "2026-03-17T18:30:00.000Z",
+  "ssid": "Campus-Secure",
+  "bssid": "aa:bb:cc:dd:ee:01",
+  "notes": "Synthetic demo samples for UI development — not a real classroom survey.",
+  "floorPlanName": "(generated placeholder)",
+  "calibration": {
+    "originPixelX": 80,
+    "originPixelY": 520,
+    "axisPixelX": 580,
+    "axisPixelY": 520,
+    "axisLengthMeters": 10
+  },
+  "samples": [
+    {
+      "timestamp": "2026-03-17T18:31:00.000Z",
+      "x": 1.0,
+      "y": 1.0,
+      "downlinkMbps": 312,
+      "uplinkMbps": 48,
+      "latencyMs": 12,
+      "rssi": -48,
+      "ssid": "Campus-Secure"
+    },
+    {
+      "timestamp": "2026-03-17T18:32:00.000Z",
+      "x": 3.5,
+      "y": 2.0,
+      "downlinkMbps": 198,
+      "uplinkMbps": 36,
+      "latencyMs": 18,
+      "rssi": -57,
+      "ssid": "Campus-Secure"
+    },
+    {
+      "timestamp": "2026-03-17T18:33:00.000Z",
+      "x": 6.0,
+      "y": 1.5,
+      "downlinkMbps": 94,
+      "uplinkMbps": 22,
+      "latencyMs": 28,
+      "rssi": -68,
+      "ssid": "Campus-Secure"
+    },
+    {
+      "timestamp": "2026-03-17T18:34:00.000Z",
+      "x": 8.5,
+      "y": 3.0,
+      "downlinkMbps": 41,
+      "uplinkMbps": 11,
+      "latencyMs": 45,
+      "rssi": -76,
+      "ssid": "Campus-Secure"
+    },
+    {
+      "timestamp": "2026-03-17T18:35:00.000Z",
+      "x": 2.0,
+      "y": 5.5,
+      "downlinkMbps": 155,
+      "uplinkMbps": 30,
+      "latencyMs": 21,
+      "rssi": -61,
+      "ssid": "Campus-Secure"
+    },
+    {
+      "timestamp": "2026-03-17T18:36:00.000Z",
+      "x": 5.0,
+      "y": 6.0,
+      "downlinkMbps": 67,
+      "uplinkMbps": 15,
+      "latencyMs": 34,
+      "rssi": -72,
+      "ssid": "Campus-Secure"
+    },
+    {
+      "timestamp": "2026-03-17T18:37:00.000Z",
+      "x": 7.5,
+      "y": 7.5,
+      "downlinkMbps": 22,
+      "uplinkMbps": 6,
+      "latencyMs": 62,
+      "rssi": -82,
+      "ssid": "Campus-Secure"
+    }
+  ]
+}
