@@ -34,4 +34,9 @@ export interface SurveyRun {
 
 export type MetricKey = "downlinkMbps" | "uplinkMbps" | "latencyMs" | "rssi";
 
-export type ToolMode = "calibrate" | "addSample" | "inspect";
+export type ToolMode =
+  | "calibrate"
+  | "addSample"
+  | "inspect"
+  | "walkSurvey"
+  | "planPath";

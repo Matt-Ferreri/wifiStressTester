@@ -24,7 +24,7 @@ npm run dev
 | **Pause between requests** | Milliseconds of idle per worker after each download (higher = gentler) |
 | **Chunk size (MB)** | Payload size per local `/blob` request |
 
-**Start stress** / **Stop**, then **Run speed test** and **Copy sample JSON** into the survey map (set `x`/`y` there, or use Add sample after calibrating).
+**Start stress** / **Stop** on one device. Walk with a phone using `survey-ui` **Walk survey**, which runs the speed test and saves the sample on the map. **Run speed test** here is still available for a one-off sample.
 
 ## Python CLI (laptop / Raspberry Pi)
 

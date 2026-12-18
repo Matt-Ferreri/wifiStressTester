@@ -1,11 +1,17 @@
 import "./style.css";
-import { metersToPixel, pixelToMeters } from "./coords";
+import { metersToPixel, pixelToMeters, type Meters } from "./coords";
+import { buildLawnmowerPath, distance, lerp, type SurveyPath } from "./path";
 import {
   metricColor,
   metricExtent,
   metricLabel,
   sampleMetric,
 } from "./heatmap";
+import {
+  isLikelyLocalOnlyTest,
+  isLoopbackHost,
+  runSpeedTest,
+} from "./speed";
 import type {
   Calibration,
   MetricKey,
@@ -33,6 +39,14 @@ const state = {
   pendingCalib: {} as PendingCalib,
   pendingSamplePixel: null as { x: number; y: number } | null,
   selectedIndex: null as number | null,
+  walkBusy: false,
+  walkAbort: null as AbortController | null,
+  pendingCorner: null as Meters | null,
+  path: null as SurveyPath | null,
+  robot: null as Meters | null,
+  simBusy: false,
+  simAbort: null as AbortController | null,
+  agents: [] as string[],
 };
 
 function emptyRun(): SurveyRun {
@@ -56,7 +70,7 @@ app.innerHTML = `
     <aside class="panel">
       <div class="brand">
         <h1>WiFi Survey Map</h1>
-        <p>Offline floor-plan heatmap. Calibrate in meters, drop or load samples, export JSON.</p>
+        <p>Plan a lawnmower path, simulate the robot scan loop, or walk-survey by hand until hardware exists.</p>
       </div>
 
       <div class="section">
@@ -92,6 +106,8 @@ app.innerHTML = `
         <h2>Tools</h2>
         <div class="row">
           <button class="btn" type="button" data-mode="calibrate" id="mode-calibrate">Calibrate</button>
+          <button class="btn" type="button" data-mode="planPath" id="mode-path">Plan path</button>
+          <button class="btn primary" type="button" data-mode="walkSurvey" id="mode-walk">Walk survey</button>
           <button class="btn" type="button" data-mode="addSample" id="mode-add">Add sample</button>
           <button class="btn" type="button" data-mode="inspect" id="mode-inspect">Inspect</button>
         </div>
@@ -101,6 +117,74 @@ app.innerHTML = `
           <input id="axis-meters" type="number" min="0.1" step="0.1" value="10" />
         </div>
         <button class="btn" type="button" id="btn-clear-calib">Clear calibration</button>
+      </div>
+
+      <div class="section" id="path-panel">
+        <h2>Robot scan stand-in</h2>
+        <p class="hint">
+          Calibrate, switch to Plan path, tap two opposite corners, then simulate.
+          The PC stands in for the robot Pi: it visits each waypoint, optionally runs a speed test, and saves samples.
+        </p>
+        <div class="field">
+          <label for="path-spacing">Waypoint spacing (m)</label>
+          <input id="path-spacing" type="number" min="0.4" step="0.1" value="1.5" />
+        </div>
+        <div class="field">
+          <label for="scan-url">Scan download URL (campus/internet; blank = local /blob)</label>
+          <input id="scan-url" type="text" placeholder="https://example.edu/some-large-file" />
+        </div>
+        <label class="hint"><input id="scan-real" type="checkbox" /> Run a real speed test at each waypoint</label>
+        <div class="row">
+          <button class="btn" type="button" id="btn-demo-path">Demo path</button>
+          <button class="btn primary" type="button" id="btn-sim-start">Simulate scan</button>
+          <button class="btn danger" type="button" id="btn-sim-stop" disabled>Stop</button>
+        </div>
+        <p class="stat" id="path-status">No path yet.</p>
+      </div>
+
+      <div class="section" id="agent-panel">
+        <h2>Stress agents</h2>
+        <p class="hint">
+          Start <code>python pi-agent/agent.py</code> on a laptop or Pi, then add its URL.
+          Campus Wi‑Fi isolation blocks this control path; use a hotspot for PC ↔ agent commands.
+        </p>
+        <div class="field">
+          <label for="agent-url">Agent URL</label>
+          <input id="agent-url" type="text" placeholder="http://127.0.0.1:8080" />
+        </div>
+        <div class="row">
+          <button class="btn" type="button" id="btn-agent-add">Add agent</button>
+          <button class="btn primary" type="button" id="btn-agent-start">Start all</button>
+          <button class="btn danger" type="button" id="btn-agent-stop">Stop all</button>
+        </div>
+        <p class="stat" id="agent-status">No agents added.</p>
+      </div>
+
+      <div class="section" id="walk-panel">
+        <h2>Walk survey</h2>
+        <p class="hint" id="walk-wifi-hint">
+          On campus, paste a campus/internet URL. Peer <code>/blob</code> only works when devices can reach each other.
+        </p>
+        <p class="hint" id="walk-localhost-warn" hidden>
+          You are on localhost. A blank URL measures loopback, not Wi‑Fi. Paste a campus/internet URL,
+          or open this page from another device on a network that allows peer traffic.
+        </p>
+        <div class="field">
+          <label for="walk-url">Download URL (blank = this app /blob)</label>
+          <input id="walk-url" type="text" placeholder="https://example.edu/some-large-file" />
+        </div>
+        <div class="field">
+          <label for="walk-chunk">Chunk size (MB)</label>
+          <input id="walk-chunk" type="number" min="1" max="200" step="1" value="16" />
+        </div>
+        <div class="field">
+          <label for="walk-notes">Notes for next sample</label>
+          <input id="walk-notes" type="text" placeholder="desk 4, stressed" />
+        </div>
+        <div class="row">
+          <button class="btn danger" type="button" id="btn-cancel-walk" disabled>Cancel test</button>
+        </div>
+        <p class="stat" id="walk-status">Calibrate, then tap the plan where you are standing.</p>
       </div>
 
       <div class="section">
@@ -202,6 +286,20 @@ const els = {
   fileFloor: app.querySelector<HTMLInputElement>("#file-floorplan")!,
   fileRun: app.querySelector<HTMLInputElement>("#file-run")!,
   toast: app.querySelector<HTMLDivElement>("#toast")!,
+  walkUrl: app.querySelector<HTMLInputElement>("#walk-url")!,
+  walkChunk: app.querySelector<HTMLInputElement>("#walk-chunk")!,
+  walkNotes: app.querySelector<HTMLInputElement>("#walk-notes")!,
+  walkStatus: app.querySelector<HTMLParagraphElement>("#walk-status")!,
+  walkCancel: app.querySelector<HTMLButtonElement>("#btn-cancel-walk")!,
+  walkLocalhostWarn: app.querySelector<HTMLParagraphElement>("#walk-localhost-warn")!,
+  pathSpacing: app.querySelector<HTMLInputElement>("#path-spacing")!,
+  scanUrl: app.querySelector<HTMLInputElement>("#scan-url")!,
+  scanReal: app.querySelector<HTMLInputElement>("#scan-real")!,
+  pathStatus: app.querySelector<HTMLParagraphElement>("#path-status")!,
+  simStart: app.querySelector<HTMLButtonElement>("#btn-sim-start")!,
+  simStop: app.querySelector<HTMLButtonElement>("#btn-sim-stop")!,
+  agentUrl: app.querySelector<HTMLInputElement>("#agent-url")!,
+  agentStatus: app.querySelector<HTMLParagraphElement>("#agent-status")!,
 };
 
 const maybeCtx = els.canvas.getContext("2d");
@@ -233,6 +331,10 @@ function setMode(mode: ToolMode) {
   const hints: Record<ToolMode, string> = {
     calibrate:
       "Click origin on the plan, then a second point along a known wall/aisle. Enter that length in meters.",
+    walkSurvey:
+      "Tap the plan where you are standing. The app runs a speed test and saves the sample there.",
+    planPath:
+      "Tap two opposite corners of the survey area. The app builds a lawnmower path.",
     addSample:
       "Click a location on the calibrated plan, fill metrics, and save. Requires calibration.",
     inspect: "Click a sample marker to inspect or delete it.",
@@ -333,7 +435,7 @@ function parseRun(data: unknown): SurveyRun {
   };
 }
 
-function canvasPoint(event: MouseEvent): { x: number; y: number } {
+function canvasPoint(event: PointerEvent): { x: number; y: number } {
   const rect = els.canvas.getBoundingClientRect();
   const scaleX = els.canvas.width / rect.width;
   const scaleY = els.canvas.height / rect.height;
@@ -482,7 +584,9 @@ function draw() {
   drawHeatSoft();
   if (state.run.calibration) drawCalibration(state.run.calibration);
   drawPendingCalib();
+  drawPath();
   drawSamples();
+  drawRobot();
   if (state.pendingSamplePixel) {
     ctx.save();
     ctx.strokeStyle = "#fff";
@@ -521,6 +625,44 @@ function finishCalibration() {
   draw();
 }
 
+function drawPath() {
+  const cal = state.run.calibration;
+  if (!cal || !state.path) return;
+  ctx.save();
+  ctx.strokeStyle = "#5eb0d8";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  state.path.waypoints.forEach((point, index) => {
+    const pixel = metersToPixel(cal, point);
+    if (index === 0) ctx.moveTo(pixel.x, pixel.y);
+    else ctx.lineTo(pixel.x, pixel.y);
+  });
+  ctx.stroke();
+  ctx.fillStyle = "#5eb0d8";
+  for (const point of state.path.waypoints) {
+    const pixel = metersToPixel(cal, point);
+    ctx.beginPath();
+    ctx.arc(pixel.x, pixel.y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawRobot() {
+  const cal = state.run.calibration;
+  if (!cal || !state.robot) return;
+  const pixel = metersToPixel(cal, state.robot);
+  ctx.save();
+  ctx.fillStyle = "#d4a017";
+  ctx.strokeStyle = "#1a1608";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(pixel.x, pixel.y, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function nearestSample(pixel: { x: number; y: number }): number | null {
   const cal = state.run.calibration;
   if (!cal) return null;
@@ -550,7 +692,7 @@ function showInspect(index: number | null) {
   draw();
 }
 
-els.canvas.addEventListener("mousemove", (event) => {
+els.canvas.addEventListener("pointermove", (event) => {
   if (!state.floorPlan) return;
   const pixel = canvasPoint(event);
   if (state.run.calibration) {
@@ -565,8 +707,77 @@ els.canvas.addEventListener("mousemove", (event) => {
   els.cursorStat.textContent = `px ${pixel.x.toFixed(0)},${pixel.y.toFixed(0)}`;
 });
 
-els.canvas.addEventListener("click", (event) => {
+async function runWalkSample(pixel: { x: number; y: number }) {
+  if (!state.run.calibration) {
+    toast("Calibrate the plan first");
+    return;
+  }
+  if (state.walkBusy) {
+    toast("Speed test already running");
+    return;
+  }
+
+  const meters = pixelToMeters(state.run.calibration, pixel);
+  const url = els.walkUrl.value;
+  const chunkMb = Math.min(200, Math.max(1, Number(els.walkChunk.value) || 16));
+  state.pendingSamplePixel = pixel;
+  state.walkBusy = true;
+  state.walkAbort = new AbortController();
+  els.walkCancel.disabled = false;
+  els.walkStatus.textContent = `Testing at ${meters.x.toFixed(2)} m, ${meters.y.toFixed(2)} m…`;
+  draw();
+
+  try {
+    const result = await runSpeedTest({
+      url,
+      chunkMb,
+      signal: state.walkAbort.signal,
+    });
+    const localOnly = isLikelyLocalOnlyTest(url);
+    const noteParts = [
+      els.walkNotes.value.trim(),
+      localOnly ? "LOCALHOST/loopback test — not a Wi-Fi measurement" : "walk survey speed sample",
+    ].filter(Boolean);
+    const sample: SurveySample = {
+      timestamp: new Date().toISOString(),
+      x: meters.x,
+      y: meters.y,
+      downlinkMbps: Number(result.downlinkMbps.toFixed(2)),
+      uplinkMbps: null,
+      latencyMs: null,
+      notes: noteParts.join(" · "),
+      ssid: state.run.ssid,
+    };
+    state.run.samples.push(sample);
+    els.walkStatus.textContent = localOnly
+      ? `Saved ${result.downlinkMbps.toFixed(1)} Mbps (not Wi‑Fi). Tap the next spot.`
+      : `Saved ${result.downlinkMbps.toFixed(1)} Mbps at ${meters.x.toFixed(2)}, ${meters.y.toFixed(2)} m. Tap the next spot.`;
+    toast(
+      localOnly
+        ? `Saved ${result.downlinkMbps.toFixed(1)} Mbps (loopback)`
+        : `Saved ${result.downlinkMbps.toFixed(1)} Mbps`,
+    );
+  } catch (err) {
+    const aborted = err instanceof DOMException && err.name === "AbortError";
+    els.walkStatus.textContent = aborted
+      ? "Test cancelled. Tap a spot to try again."
+      : err instanceof Error
+        ? `Test failed: ${err.message}`
+        : "Test failed";
+    toast(aborted ? "Walk test cancelled" : "Walk test failed");
+  } finally {
+    state.walkBusy = false;
+    state.walkAbort = null;
+    state.pendingSamplePixel = null;
+    els.walkCancel.disabled = true;
+    draw();
+  }
+}
+
+function handlePlanPointer(event: PointerEvent) {
   if (!state.floorPlan) return;
+  if (event.pointerType === "mouse" && event.button !== 0) return;
+  event.preventDefault();
   const pixel = canvasPoint(event);
 
   if (state.mode === "calibrate") {
@@ -596,8 +807,44 @@ els.canvas.addEventListener("click", (event) => {
 
   if (state.mode === "inspect") {
     showInspect(nearestSample(pixel));
+    return;
   }
-});
+
+  if (state.mode === "walkSurvey") {
+    void runWalkSample(pixel);
+    return;
+  }
+
+  if (state.mode === "planPath") {
+    if (!state.run.calibration) {
+      toast("Calibrate the plan first");
+      return;
+    }
+    const meters = pixelToMeters(state.run.calibration, pixel);
+    if (!state.pendingCorner) {
+      state.pendingCorner = meters;
+      els.pathStatus.textContent = `Corner A ${meters.x.toFixed(2)}, ${meters.y.toFixed(2)} m — tap opposite corner`;
+      toast("First corner set");
+      return;
+    }
+    try {
+      state.path = buildLawnmowerPath(
+        state.pendingCorner,
+        meters,
+        Number(els.pathSpacing.value) || 1.5,
+      );
+      state.pendingCorner = null;
+      state.robot = state.path.waypoints[0] ?? null;
+      els.pathStatus.textContent = `${state.path.waypoints.length} waypoints · spacing ${state.path.spacingM} m`;
+      toast("Lawnmower path ready");
+      draw();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not build path");
+    }
+  }
+}
+
+els.canvas.addEventListener("pointerdown", handlePlanPointer);
 
 app.querySelector("#btn-floorplan")!.addEventListener("click", () => {
   els.fileFloor.click();
@@ -749,6 +996,200 @@ app.querySelector("#btn-delete-sample")!.addEventListener("click", () => {
   showInspect(null);
   toast("Sample deleted");
 });
+
+els.walkCancel.addEventListener("click", () => {
+  state.walkAbort?.abort();
+});
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const id = window.setTimeout(() => resolve(), ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        window.clearTimeout(id);
+        reject(new DOMException("Aborted", "AbortError"));
+      },
+      { once: true },
+    );
+  });
+}
+
+async function animateTo(target: Meters, signal: AbortSignal) {
+  const start = state.robot ?? target;
+  const dist = distance(start, target);
+  const duration = Math.max(180, dist * 220);
+  const t0 = performance.now();
+  while (true) {
+    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+    const t = Math.min(1, (performance.now() - t0) / duration);
+    state.robot = lerp(start, target, t);
+    draw();
+    if (t >= 1) break;
+    await sleep(32, signal);
+  }
+}
+
+async function runSimulation() {
+  if (!state.path || state.path.waypoints.length === 0) {
+    toast("Plan a path first");
+    return;
+  }
+  if (state.simBusy) return;
+  const real = els.scanReal.checked;
+  const url = els.scanUrl.value.trim() || els.walkUrl.value.trim();
+  if (real && !url) {
+    toast("Set a campus/internet scan URL before real tests");
+    return;
+  }
+
+  state.simBusy = true;
+  state.simAbort = new AbortController();
+  els.simStart.disabled = true;
+  els.simStop.disabled = false;
+  const signal = state.simAbort.signal;
+  const chunkMb = Math.min(32, Math.max(1, Number(els.walkChunk.value) || 8));
+
+  try {
+    for (let i = 0; i < state.path.waypoints.length; i++) {
+      const point = state.path.waypoints[i];
+      els.pathStatus.textContent = `Moving to waypoint ${i + 1}/${state.path.waypoints.length}`;
+      await animateTo(point, signal);
+      if (!real) continue;
+      els.pathStatus.textContent = `Scanning waypoint ${i + 1}/${state.path.waypoints.length}`;
+      const result = await runSpeedTest({ url, chunkMb, signal });
+      const localOnly = isLikelyLocalOnlyTest(url);
+      state.run.samples.push({
+        timestamp: new Date().toISOString(),
+        x: point.x,
+        y: point.y,
+        downlinkMbps: Number(result.downlinkMbps.toFixed(2)),
+        notes: localOnly
+          ? "simulated robot scan · LOCALHOST/loopback"
+          : "simulated robot scan",
+        ssid: state.run.ssid,
+      });
+      draw();
+    }
+    els.pathStatus.textContent = real
+      ? `Scan complete · ${state.path.waypoints.length} waypoints`
+      : `Dry run complete · ${state.path.waypoints.length} waypoints`;
+    toast("Simulation finished");
+  } catch (err) {
+    const aborted = err instanceof DOMException && err.name === "AbortError";
+    els.pathStatus.textContent = aborted ? "Simulation stopped" : "Simulation failed";
+    toast(aborted ? "Simulation stopped" : err instanceof Error ? err.message : "Simulation failed");
+  } finally {
+    state.simBusy = false;
+    state.simAbort = null;
+    els.simStart.disabled = false;
+    els.simStop.disabled = true;
+    draw();
+  }
+}
+
+function renderAgents() {
+  els.agentStatus.textContent =
+    state.agents.length === 0
+      ? "No agents added."
+      : state.agents.join(" · ");
+}
+
+async function refreshAgents() {
+  if (state.agents.length === 0) {
+    renderAgents();
+    return;
+  }
+  const lines = await Promise.all(
+    state.agents.map(async (base) => {
+      try {
+        const res = await fetch(`${base.replace(/\/$/, "")}/status`);
+        const data = (await res.json()) as { running?: boolean; mbps?: number };
+        return `${base} · ${data.running ? `stressing ${data.mbps ?? 0} Mbps` : "idle"}`;
+      } catch {
+        return `${base} · offline`;
+      }
+    }),
+  );
+  els.agentStatus.textContent = lines.join(" | ");
+}
+
+async function commandAgents(path: string, body?: unknown) {
+  if (state.agents.length === 0) {
+    toast("Add an agent first");
+    return;
+  }
+  await Promise.all(
+    state.agents.map(async (base) => {
+      await fetch(`${base.replace(/\/$/, "")}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : "{}",
+      });
+    }),
+  );
+  await refreshAgents();
+}
+
+app.querySelector("#btn-demo-path")!.addEventListener("click", async () => {
+  if (!state.floorPlan) {
+    const img = await ensureDemoPlanDecoded();
+    setFloorPlan(img, "demo-room-101.png");
+  }
+  if (!state.run.calibration) {
+    state.run = parseRun(exampleSurvey);
+    syncFormFromRun();
+  }
+  try {
+    state.path = buildLawnmowerPath(
+      { x: 1, y: -8 },
+      { x: 9, y: -1 },
+      Number(els.pathSpacing.value) || 1.5,
+    );
+    state.robot = state.path.waypoints[0] ?? null;
+    els.pathStatus.textContent = `${state.path.waypoints.length} waypoints · demo rectangle`;
+    setMode("planPath");
+    toast("Demo path ready");
+    draw();
+  } catch (err) {
+    toast(err instanceof Error ? err.message : "Demo path failed");
+  }
+});
+
+app.querySelector("#btn-sim-start")!.addEventListener("click", () => {
+  void runSimulation();
+});
+
+els.simStop.addEventListener("click", () => {
+  state.simAbort?.abort();
+});
+
+app.querySelector("#btn-agent-add")!.addEventListener("click", async () => {
+  const url = els.agentUrl.value.trim().replace(/\/$/, "");
+  if (!url) return;
+  if (!state.agents.includes(url)) state.agents.push(url);
+  els.agentUrl.value = "";
+  await refreshAgents();
+});
+
+app.querySelector("#btn-agent-start")!.addEventListener("click", () => {
+  const url = els.scanUrl.value.trim() || els.walkUrl.value.trim();
+  if (!url) {
+    toast("Set a scan/stress download URL first");
+    return;
+  }
+  void commandAgents("/stress/start", { url, preset: "medium", pauseMs: 0 });
+});
+
+app.querySelector("#btn-agent-stop")!.addEventListener("click", () => {
+  void commandAgents("/stress/stop");
+});
+
+els.walkLocalhostWarn.hidden = !isLoopbackHost();
 
 syncFormFromRun();
 setMode("calibrate");

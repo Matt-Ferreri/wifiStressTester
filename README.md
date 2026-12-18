@@ -88,8 +88,9 @@ You already have Raspberry Pis. Everything else is required or optional as marke
 
 ```
 shared/          # survey JSON schema, TypeScript types, example run
-survey-ui/       # offline floor-plan + heatmap viewer (Vite)
+survey-ui/       # floor plan, lawnmower path, simulated robot scan, heatmap
 stress-client/   # adjustable load + speed sample (browser + Python CLI)
+pi-agent/        # HTTP stress agent for a laptop now, Raspberry Pi later
 robot/           # (planned) drive + sensors + survey loop
 ```
 
@@ -101,7 +102,7 @@ npm install
 npm run dev
 ```
 
-Open the printed URL (default `http://localhost:5173`). Use **Demo plan** to try calibration + heatmap with synthetic samples, or load your own classroom image and survey JSON. Export writes a version-1 run file matching [`shared/survey-result.schema.json`](shared/survey-result.schema.json).
+The UI binds to the LAN on **port 5173**. Until the robot exists, use **Plan path** + **Simulate scan** as a PC stand-in for the robot Pi. Campus Wi‑Fi isolation blocks peer `/blob`, so real scans should use a campus/internet download URL. Walk-survey is still available for manual samples. Details: [`survey-ui/README.md`](survey-ui/README.md).
 
 ### Run the stress / speed client (no robot required)
 
@@ -140,8 +141,8 @@ Survey runs are JSON documents (`version: 1`) with room-local meters (`x`, `y`),
 2. Tap two known points (or origin + known distance) to set scale and orientation
 3. Place stress Pis in the room; join the target SSID; start the stress-client
 4. Start the robot survey: lawnmower path from the tapped start / zone
-5. Robot (or manual UI) writes waypoint samples to a local survey JSON file
-6. Operator opens `survey-ui` to overlay a heatmap / colored points on the floor plan
+5. Walk-survey (or later the robot) writes waypoint samples to a local survey JSON file
+6. `survey-ui` overlays a heatmap / colored points on the floor plan as samples are saved
 
 **Later (phase 5):** sync that store to a campus or home server. No cloud vendor is locked in yet.
 
@@ -166,4 +167,4 @@ Survey runs are JSON documents (`version: 1`) with room-local meters (`x`, `y`),
 
 ## Status
 
-Charter is in place. **Phase 1 + 2 starters are implemented:** shared survey schema, offline `survey-ui`, and `stress-client` (browser + Python) with adjustable stress strength and speed samples. Robot mobility still to come.
+Charter is in place. Implemented: survey schema, walk-survey, lawnmower path planner, simulated robot scan loop, campus-safe URL measurements, `stress-client`, and `pi-agent` start/stop from the UI. Robot motors and sensors still to come.

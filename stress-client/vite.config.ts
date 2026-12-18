@@ -14,6 +14,15 @@ function blobPlugin(): Plugin {
       return;
     }
 
+    if (req.method === "OPTIONS") {
+      res.statusCode = 204;
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "*");
+      res.end();
+      return;
+    }
+
     const url = new URL(raw, "http://localhost");
     const mb = Math.min(
       200,
@@ -28,6 +37,8 @@ function blobPlugin(): Plugin {
     res.setHeader("Content-Length", String(total));
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "*");
 
     let sent = 0;
     let stopped = false;
@@ -65,9 +76,13 @@ function blobPlugin(): Plugin {
 export default defineConfig({
   plugins: [blobPlugin()],
   server: {
+    host: true,
     port: 5174,
+    cors: true,
   },
   preview: {
+    host: true,
     port: 5174,
+    cors: true,
   },
 });
